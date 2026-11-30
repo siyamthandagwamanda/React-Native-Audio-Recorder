@@ -6,6 +6,7 @@ import {
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { CATEGORIES, Note, getNote, updateNote, deleteNote, formatTime } from '../../storage';
+import TrimPlayer from '../../components/TrimPlayer';
 
 const BLUE = '#1E5EFF';
 const LIGHT_BLUE = '#EAF1FF';
@@ -19,6 +20,8 @@ export default function EditScreen() {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState('Personal');
+  const [trimStart, setTrimStart] = useState(0);
+  const [trimEnd, setTrimEnd] = useState(0);
 
 
   useEffect(() => {
@@ -39,6 +42,8 @@ export default function EditScreen() {
       name: name.trim() || note.name, 
       description: description.trim(),
       category,
+      trimStart,
+      trimEnd,
     });
     router.back();
   };
@@ -88,10 +93,16 @@ export default function EditScreen() {
         </View>
 
       
-        <View style={styles.playerPlaceholder}>
-          <Ionicons name="play-circle-outline" size={40} color={BLUE} />
-          <Text style={{ color: GREY, marginTop: 4 }}>Playback coming in step 4</Text>
-        </View>
+        <TrimPlayer
+          uri={note.uri}
+          duration={note.duration}
+          trimStart={trimStart}
+          trimEnd={trimEnd}
+          onTrimChange={(start, end) => {
+            setTrimStart(start);
+            setTrimEnd(end);
+          }}
+        />
 
         <Text style={styles.label}>Title</Text>
         <TextInput
