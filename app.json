@@ -33,7 +33,7 @@
           "imageWidth": 76
         }
       ],
-      "expo-audio"
+      ["expo-audio", { "microphonePermission": "Allow Voice Journal to record your voice notes." }]
     ],
     "experiments": {
       "typedRoutes": true,
