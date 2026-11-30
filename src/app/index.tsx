@@ -1,16 +1,16 @@
-import { Ionicons } from '@expo/vector-icons';
+import { useEffect, useRef, useState } from 'react';
 import {
-  AudioModule,
-  RecordingPresets,
-  setAudioModeAsync, useAudioRecorder, useAudioRecorderState,
+  View, Text, Pressable, StyleSheet, ActivityIndicator, Linking, Animated, Alert, AppState,
+} from 'react-native';
+import {
+  AudioModule, setAudioModeAsync, useAudioRecorder, useAudioRecorderState, RecordingPresets,
 } from 'expo-audio';
 import * as FileSystem from 'expo-file-system/legacy';
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Animated, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { formatTime, loadNotes, Note, saveNotes } from '../storage';
+import * as LocalAuthentication from 'expo-local-authentication';
+import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import { loadNotes, saveNotes, formatTime, Note } from '../storage';
 import RecordingsMenu from '../components/RecordingsMenu';
-
 
 const BLUE = '#1E5EFF';
 const LIGHT_BLUE = '#EAF1FF';
@@ -18,17 +18,16 @@ const DARK = '#0F1A33';
 
 export default function Index() {
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false); 
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [unlocked, setUnlocked] = useState(false);
 
- 
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recorderState = useAudioRecorderState(recorder);
   const isRecording = recorderState.isRecording;
 
-  
   const pulse = useRef(new Animated.Value(1)).current;
 
-  // permission
+
   const askPermission = async () => {
     const { granted } = await AudioModule.requestRecordingPermissionsAsync();
     setHasPermission(granted);
@@ -41,7 +40,42 @@ export default function Index() {
     askPermission();
   }, []);
 
-  // Pulse while recording
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'background') {
+        setUnlocked(false);
+        setMenuOpen(false);
+      }
+    });
+    return () => sub.remove();
+  }, []);
+
+  
+  const openMenu = async () => {
+    if (unlocked) {
+      setMenuOpen(true);
+      return;
+    }
+
+    const level = await LocalAuthentication.getEnrolledLevelAsync();
+    if (level === LocalAuthentication.SecurityLevel.NONE) {
+      setMenuOpen(true);
+      return;
+    }
+
+    const result = await LocalAuthentication.authenticateAsync({
+      promptMessage: 'Unlock your recordings',
+      cancelLabel: 'Cancel',
+    });
+
+    if (result.success) {
+      setUnlocked(true);
+      setMenuOpen(true);
+    }
+  };
+
+
   useEffect(() => {
     if (isRecording) {
       const loop = Animated.loop(
@@ -57,14 +91,14 @@ export default function Index() {
     }
   }, [isRecording]);
 
-  // record 
+ 
   const startRecording = async () => {
+    await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
     await recorder.prepareToRecordAsync();
     recorder.record();
   };
 
   const stopRecording = async () => {
-  
     const seconds = Math.round(recorderState.durationMillis / 1000);
     await recorder.stop();
 
@@ -73,12 +107,10 @@ export default function Index() {
       return;
     }
 
-  
     const id = Date.now().toString();
     const newUri = FileSystem.documentDirectory + id + '.m4a';
     await FileSystem.moveAsync({ from: recorder.uri, to: newUri });
 
-  
     const notes = await loadNotes();
     const note: Note = {
       id,
@@ -93,13 +125,13 @@ export default function Index() {
     };
     await saveNotes([note, ...notes]);
 
-  
+ 
     router.push({ pathname: '/edit/[id]', params: { id } });
   };
 
   const onRecordPress = () => (isRecording ? stopRecording() : startRecording());
 
-  // Screens
+
   if (hasPermission === null) {
     return (
       <View style={styles.center}>
@@ -125,12 +157,15 @@ export default function Index() {
 
   return (
     <View style={styles.screen}>
-
       <View style={styles.header}>
-        <Pressable hitSlop={10} onPress={() => setMenuOpen(true)}>
+        <Pressable hitSlop={10} onPress={openMenu} style={styles.menuButton}>
           <Ionicons name="menu" size={28} color={DARK} />
+         
+          <View style={styles.lockBadge}>
+            <Ionicons name={unlocked ? 'lock-open' : 'lock-closed'} size={10} color="white" />
+          </View>
         </Pressable>
-          <Text style={styles.headerTitle}>Voice Journal</Text>
+        <Text style={styles.headerTitle}>Voice Journal</Text>
         <View style={{ width: 28 }} />
       </View>
 
@@ -146,6 +181,7 @@ export default function Index() {
 
         <Text style={styles.hint}>{isRecording ? 'Recording… tap to stop' : 'Tap to record'}</Text>
       </View>
+
       <RecordingsMenu visible={menuOpen} onClose={() => setMenuOpen(false)} />
     </View>
   );
@@ -158,6 +194,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
   },
   headerTitle: { fontSize: 20, fontWeight: '700', color: DARK },
+  menuButton: { width: 28, height: 28 },
+  lockBadge: {
+    position: 'absolute', right: -6, bottom: -4, width: 16, height: 16, borderRadius: 8,
+    backgroundColor: BLUE, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'white',
+  },
   middle: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   timer: { fontSize: 48, fontWeight: '300', color: DARK, marginBottom: 32, fontVariant: ['tabular-nums'] },
   circleArea: { width: 220, height: 220, alignItems: 'center', justifyContent: 'center' },

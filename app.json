@@ -33,7 +33,9 @@
           "imageWidth": 76
         }
       ],
-      ["expo-audio", { "microphonePermission": "Allow Voice Journal to record your voice notes." }]
+      ["expo-audio", { "microphonePermission": "Allow Voice Journal to record your voice notes." }],
+      ["expo-local-authentication", { "faceIDPermission": "Allow Voice Journal to use Face ID to protect your recordings." }]
+
     ],
     "experiments": {
       "typedRoutes": true,
