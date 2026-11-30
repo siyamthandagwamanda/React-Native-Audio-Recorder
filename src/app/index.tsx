@@ -8,6 +8,8 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Animated, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { formatTime, loadNotes, Note, saveNotes } from '../storage';
+import { router } from 'expo-router';
+
 
 const BLUE = '#1E5EFF';
 const LIGHT_BLUE = '#EAF1FF';
@@ -90,7 +92,7 @@ export default function Index() {
     await saveNotes([note, ...notes]);
 
   
-    Alert.alert('Saved', `${note.name} (${formatTime(seconds)}). You have ${notes.length + 1} recording(s).`);
+    router.push({ pathname: '/edit/[id]', params: { id } });
   };
 
   const onRecordPress = () => (isRecording ? stopRecording() : startRecording());
