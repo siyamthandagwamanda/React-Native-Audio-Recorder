@@ -20,12 +20,15 @@ export default function Index() {
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
+  const [holding, setHolding] = useState(false);       
+  const [savedMessage, setSavedMessage] = useState(''); 
 
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recorderState = useAudioRecorderState(recorder);
   const isRecording = recorderState.isRecording;
 
   const pulse = useRef(new Animated.Value(1)).current;
+  const startPromise = useRef<Promise<void> | null>(null);
 
 
   const askPermission = async () => {
@@ -51,31 +54,27 @@ export default function Index() {
     return () => sub.remove();
   }, []);
 
-  
   const openMenu = async () => {
     if (unlocked) {
       setMenuOpen(true);
       return;
     }
-
     const level = await LocalAuthentication.getEnrolledLevelAsync();
     if (level === LocalAuthentication.SecurityLevel.NONE) {
       setMenuOpen(true);
       return;
     }
-
     const result = await LocalAuthentication.authenticateAsync({
       promptMessage: 'Unlock your recordings',
       cancelLabel: 'Cancel',
     });
-
     if (result.success) {
       setUnlocked(true);
       setMenuOpen(true);
     }
   };
 
-
+  
   useEffect(() => {
     if (isRecording) {
       const loop = Animated.loop(
@@ -92,13 +91,21 @@ export default function Index() {
   }, [isRecording]);
 
  
+  const showSaved = (message: string) => {
+    setSavedMessage(message);
+    setTimeout(() => setSavedMessage(''), 2000);
+  };
+
   const startRecording = async () => {
     await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
     await recorder.prepareToRecordAsync();
     recorder.record();
   };
 
-  const stopRecording = async () => {
+  // openEditor = true  -> big circle: go to the Edit screen
+  // openEditor = false -> bubble: just save and show "saved"
+
+  const stopRecording = async (openEditor: boolean) => {
     const seconds = Math.round(recorderState.durationMillis / 1000);
     await recorder.stop();
 
@@ -125,11 +132,28 @@ export default function Index() {
     };
     await saveNotes([note, ...notes]);
 
- 
-    router.push({ pathname: '/edit/[id]', params: { id } });
+    if (openEditor) {
+      router.push({ pathname: '/edit/[id]', params: { id } });
+    } else {
+      showSaved(`${note.name} saved`);
+    }
   };
 
-  const onRecordPress = () => (isRecording ? stopRecording() : startRecording());
+  const onRecordPress = () => (isRecording ? stopRecording(true) : startRecording());
+
+ 
+  const onHoldStart = () => {
+    setHolding(true);
+    startPromise.current = startRecording();
+  };
+
+  const onHoldEnd = async () => {
+    setHolding(false);
+    
+    if (startPromise.current) await startPromise.current;
+    startPromise.current = null;
+    await stopRecording(false);
+  };
 
 
   if (hasPermission === null) {
@@ -155,12 +179,17 @@ export default function Index() {
     );
   }
 
+  const hint = holding
+    ? 'Recording… let go to save'
+    : isRecording
+    ? 'Recording… tap to stop'
+    : 'Tap to record';
+
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
         <Pressable hitSlop={10} onPress={openMenu} style={styles.menuButton}>
           <Ionicons name="menu" size={28} color={DARK} />
-         
           <View style={styles.lockBadge}>
             <Ionicons name={unlocked ? 'lock-open' : 'lock-closed'} size={10} color="white" />
           </View>
@@ -169,18 +198,41 @@ export default function Index() {
         <View style={{ width: 28 }} />
       </View>
 
+      {/* Step 10: "✓ saved" message */}
+      {savedMessage !== '' && (
+        <View style={styles.toast}>
+          <Ionicons name="checkmark-circle" size={18} color="white" />
+          <Text style={styles.toastText}>{savedMessage}</Text>
+        </View>
+      )}
+
       <View style={styles.middle}>
         <Text style={styles.timer}>{formatTime(isRecording ? recorderState.durationMillis / 1000 : 0)}</Text>
 
         <View style={styles.circleArea}>
           <Animated.View style={[styles.ring, { transform: [{ scale: pulse }] }]} />
-          <Pressable onPress={onRecordPress} style={styles.recordButton}>
+          <Pressable onPress={onRecordPress} style={styles.recordButton} disabled={holding}>
             <Ionicons name={isRecording ? 'stop' : 'mic'} size={56} color="white" />
           </Pressable>
         </View>
 
-        <Text style={styles.hint}>{isRecording ? 'Recording… tap to stop' : 'Tap to record'}</Text>
+        <Text style={styles.hint}>{hint}</Text>
       </View>
+
+      {/* Step 10: hold-to-record bubble (hidden while the big circle is recording) */}
+      {(!isRecording || holding) && (
+        <View style={styles.bubbleArea}>
+          {holding && <Text style={styles.bubbleLabel}>Release to save</Text>}
+          <Pressable
+            onPressIn={onHoldStart}
+            onPressOut={onHoldEnd}
+            style={[styles.bubble, holding && styles.bubbleActive]}
+          >
+            <Ionicons name="mic" size={26} color={holding ? 'white' : BLUE} />
+          </Pressable>
+          {!holding && <Text style={styles.bubbleHint}>Hold</Text>}
+        </View>
+      )}
 
       <RecordingsMenu visible={menuOpen} onClose={() => setMenuOpen(false)} />
     </View>
@@ -199,6 +251,14 @@ const styles = StyleSheet.create({
     position: 'absolute', right: -6, bottom: -4, width: 16, height: 16, borderRadius: 8,
     backgroundColor: BLUE, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: 'white',
   },
+
+  toast: {
+    position: 'absolute', top: 110, alignSelf: 'center', zIndex: 10,
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    backgroundColor: DARK, paddingVertical: 10, paddingHorizontal: 16, borderRadius: 20,
+  },
+  toastText: { color: 'white', fontWeight: '600' },
+
   middle: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   timer: { fontSize: 48, fontWeight: '300', color: DARK, marginBottom: 32, fontVariant: ['tabular-nums'] },
   circleArea: { width: 220, height: 220, alignItems: 'center', justifyContent: 'center' },
@@ -209,6 +269,16 @@ const styles = StyleSheet.create({
     elevation: 6, shadowColor: BLUE, shadowOpacity: 0.4, shadowRadius: 12, shadowOffset: { width: 0, height: 6 },
   },
   hint: { marginTop: 32, fontSize: 16, color: '#5A6480' },
+
+  bubbleArea: { position: 'absolute', right: 24, bottom: 40, alignItems: 'center' },
+  bubble: {
+    width: 60, height: 60, borderRadius: 30, backgroundColor: 'white',
+    borderWidth: 2, borderColor: BLUE, alignItems: 'center', justifyContent: 'center',
+    elevation: 4, shadowColor: BLUE, shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 4 },
+  },
+  bubbleActive: { backgroundColor: BLUE, transform: [{ scale: 1.25 }] },
+  bubbleHint: { marginTop: 6, fontSize: 12, color: '#5A6480' },
+  bubbleLabel: { marginBottom: 10, fontSize: 12, fontWeight: '600', color: BLUE },
 
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: 'white' },
   title: { fontSize: 22, fontWeight: '700', marginBottom: 8, color: DARK },
