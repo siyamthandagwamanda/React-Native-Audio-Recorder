@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "Audio-Recorder",
-    "slug": "Audio-Recorder",
+    "name": "VoiceJournal",
+    "slug": "VoiceJournal",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
