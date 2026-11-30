@@ -332,7 +332,7 @@ const styles = StyleSheet.create({
   bubbleHint: { marginTop: 6, fontSize: 12, color: '#5A6480' },
   bubbleLabel: { marginBottom: 10, fontSize: 12, fontWeight: '600', color: BLUE },
 
-  // Step 11: discreet mode
+  //  discreet mode
   discreetScreen: { flex: 1, backgroundColor: '#05070D', paddingTop: 56, paddingHorizontal: 20 },
   discreetTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   discreetStatus: { flexDirection: 'row', alignItems: 'center', gap: 6 },
