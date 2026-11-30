@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Animated, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { formatTime, loadNotes, Note, saveNotes } from '../storage';
 import { router } from 'expo-router';
+import RecordingsMenu from '../components/RecordingsMenu';
 
 
 const BLUE = '#1E5EFF';
@@ -17,6 +18,7 @@ const DARK = '#0F1A33';
 
 export default function Index() {
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false); 
 
  
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
@@ -125,10 +127,10 @@ export default function Index() {
     <View style={styles.screen}>
 
       <View style={styles.header}>
-        <Pressable hitSlop={10}>
+        <Pressable hitSlop={10} onPress={() => setMenuOpen(true)}>
           <Ionicons name="menu" size={28} color={DARK} />
         </Pressable>
-        <Text style={styles.headerTitle}>Voice Journal</Text>
+          <Text style={styles.headerTitle}>Voice Journal</Text>
         <View style={{ width: 28 }} />
       </View>
 
@@ -144,6 +146,7 @@ export default function Index() {
 
         <Text style={styles.hint}>{isRecording ? 'Recording… tap to stop' : 'Tap to record'}</Text>
       </View>
+      <RecordingsMenu visible={menuOpen} onClose={() => setMenuOpen(false)} />
     </View>
   );
 }
