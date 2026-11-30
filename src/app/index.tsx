@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  View, Text, Pressable, StyleSheet, ActivityIndicator, Linking, Animated, Alert, AppState,
+  View, Text, Pressable, StyleSheet, ActivityIndicator, Linking, Animated, Alert, AppState, StatusBar,
 } from 'react-native';
 import {
   AudioModule, setAudioModeAsync, useAudioRecorder, useAudioRecorderState, RecordingPresets,
@@ -20,8 +20,9 @@ export default function Index() {
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
-  const [holding, setHolding] = useState(false);       
-  const [savedMessage, setSavedMessage] = useState(''); 
+  const [holding, setHolding] = useState(false);
+  const [savedMessage, setSavedMessage] = useState('');
+  const [discreet, setDiscreet] = useState(false); // step 11
 
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recorderState = useAudioRecorderState(recorder);
@@ -29,8 +30,9 @@ export default function Index() {
 
   const pulse = useRef(new Animated.Value(1)).current;
   const startPromise = useRef<Promise<void> | null>(null);
+  const lastTap = useRef(0);
 
-
+  
   const askPermission = async () => {
     const { granted } = await AudioModule.requestRecordingPermissionsAsync();
     setHasPermission(granted);
@@ -43,7 +45,7 @@ export default function Index() {
     askPermission();
   }, []);
 
-
+ 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'background') {
@@ -54,6 +56,7 @@ export default function Index() {
     return () => sub.remove();
   }, []);
 
+ 
   const openMenu = async () => {
     if (unlocked) {
       setMenuOpen(true);
@@ -74,7 +77,7 @@ export default function Index() {
     }
   };
 
-  
+
   useEffect(() => {
     if (isRecording) {
       const loop = Animated.loop(
@@ -90,20 +93,21 @@ export default function Index() {
     }
   }, [isRecording]);
 
- 
+
   const showSaved = (message: string) => {
     setSavedMessage(message);
     setTimeout(() => setSavedMessage(''), 2000);
   };
 
+  
   const startRecording = async () => {
     await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
     await recorder.prepareToRecordAsync();
     recorder.record();
   };
 
-  // openEditor = true  -> big circle: go to the Edit screen
-  // openEditor = false -> bubble: just save and show "saved"
+  // openEditor = true  -> go to the Edit screen
+  // openEditor = false -> just save and show "saved"
 
   const stopRecording = async (openEditor: boolean) => {
     const seconds = Math.round(recorderState.durationMillis / 1000);
@@ -149,10 +153,25 @@ export default function Index() {
 
   const onHoldEnd = async () => {
     setHolding(false);
-    
     if (startPromise.current) await startPromise.current;
     startPromise.current = null;
     await stopRecording(false);
+  };
+
+  // double-tap in discreet mode
+  const onDiscreetTap = () => {
+    const now = Date.now();
+    if (now - lastTap.current < 300) {
+   
+      lastTap.current = 0;
+      if (isRecording) {
+        stopRecording(false); 
+      } else {
+        startRecording();
+      }
+    } else {
+      lastTap.current = now;
+    }
   };
 
 
@@ -179,6 +198,36 @@ export default function Index() {
     );
   }
 
+
+  if (discreet) {
+    return (
+      <Pressable style={styles.discreetScreen} onPress={onDiscreetTap}>
+        <StatusBar barStyle="light-content" />
+
+        <View style={styles.discreetTop}>
+          {/* Tap to leave discreet mode */}
+          <Pressable onPress={() => setDiscreet(false)} hitSlop={16}>
+            <Ionicons name="eye-off" size={20} color="#2A3245" />
+          </Pressable>
+
+          {isRecording && (
+            <View style={styles.discreetStatus}>
+              <View style={styles.discreetDot} />
+              <Text style={styles.discreetTime}>{formatTime(recorderState.durationMillis / 1000)}</Text>
+            </View>
+          )}
+        </View>
+
+        <Text style={styles.discreetHint}>
+          {isRecording ? 'Double-tap to stop' : 'Double-tap to record'}
+        </Text>
+
+        {savedMessage !== '' && <Text style={styles.discreetSaved}>{savedMessage}</Text>}
+      </Pressable>
+    );
+  }
+
+
   const hint = holding
     ? 'Recording… let go to save'
     : isRecording
@@ -187,6 +236,8 @@ export default function Index() {
 
   return (
     <View style={styles.screen}>
+      <StatusBar barStyle="dark-content" />
+
       <View style={styles.header}>
         <Pressable hitSlop={10} onPress={openMenu} style={styles.menuButton}>
           <Ionicons name="menu" size={28} color={DARK} />
@@ -195,10 +246,12 @@ export default function Index() {
           </View>
         </Pressable>
         <Text style={styles.headerTitle}>Voice Journal</Text>
-        <View style={{ width: 28 }} />
+       
+        <Pressable hitSlop={10} onPress={() => setDiscreet(true)} disabled={holding}>
+          <Ionicons name="eye-off-outline" size={24} color={DARK} />
+        </Pressable>
       </View>
 
-      {/* Step 10: "✓ saved" message */}
       {savedMessage !== '' && (
         <View style={styles.toast}>
           <Ionicons name="checkmark-circle" size={18} color="white" />
@@ -219,7 +272,6 @@ export default function Index() {
         <Text style={styles.hint}>{hint}</Text>
       </View>
 
-      {/* Step 10: hold-to-record bubble (hidden while the big circle is recording) */}
       {(!isRecording || holding) && (
         <View style={styles.bubbleArea}>
           {holding && <Text style={styles.bubbleLabel}>Release to save</Text>}
@@ -279,6 +331,15 @@ const styles = StyleSheet.create({
   bubbleActive: { backgroundColor: BLUE, transform: [{ scale: 1.25 }] },
   bubbleHint: { marginTop: 6, fontSize: 12, color: '#5A6480' },
   bubbleLabel: { marginBottom: 10, fontSize: 12, fontWeight: '600', color: BLUE },
+
+  // Step 11: discreet mode
+  discreetScreen: { flex: 1, backgroundColor: '#05070D', paddingTop: 56, paddingHorizontal: 20 },
+  discreetTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  discreetStatus: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  discreetDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#1B2A55' },
+  discreetTime: { color: '#2A3245', fontSize: 12, fontVariant: ['tabular-nums'] },
+  discreetHint: { position: 'absolute', bottom: 40, alignSelf: 'center', color: '#1A2030', fontSize: 12 },
+  discreetSaved: { position: 'absolute', bottom: 64, alignSelf: 'center', color: '#2A3245', fontSize: 12 },
 
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: 'white' },
   title: { fontSize: 22, fontWeight: '700', marginBottom: 8, color: DARK },
